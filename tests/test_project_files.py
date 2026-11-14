@@ -15,11 +15,13 @@ from unittest.mock import Mock, patch
 
 from jsbsim_gui.project_files import ProjectFiles
 from jsbsim_gui.tree_node import XMLNode
+from tests.gui_test_utils import reset_ttkbootstrap_style
 
 
 class TestProjectFiles(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
+        reset_ttkbootstrap_style()
         self.root = tk.Tk()
         self.root.withdraw()
         self.paths = ["main.xml", "other.xml"]
@@ -85,7 +87,7 @@ class TestProjectFiles(unittest.TestCase):
         self.editor_content = "<other>"
         self.files.mark_current_modified(True)
 
-        with patch("jsbsim_gui.file_state.showerror") as error:
+        with patch("jsbsim_gui.file_state.ttk.Messagebox.show_error") as error:
             self.assertFalse(self.files.save_all())
             error.assert_called_once()
         self.assertIs(self.on_invalid.call_args.args[0], other)

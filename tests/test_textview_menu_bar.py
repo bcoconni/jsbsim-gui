@@ -23,6 +23,7 @@ import os
 from jsbsim_gui import edit_actions
 from jsbsim_gui.menu_bar import MenuBar
 from jsbsim_gui.textview import SourceCodeViewOptions, XMLSourceCodeView
+from tests.gui_test_utils import reset_ttkbootstrap_style
 
 
 class TestRoot(tk.Tk):
@@ -80,6 +81,7 @@ class TestEditMenuCommands(unittest.TestCase):
 
 class TestXMLSourceCodeViewEditActions(unittest.TestCase):
     def setUp(self):
+        reset_ttkbootstrap_style()
         self.root = tk.Tk()
         self.root.withdraw()
         self.editor = XMLSourceCodeView(self.root, "<root>value</root>")

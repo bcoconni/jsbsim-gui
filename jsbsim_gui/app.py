@@ -161,7 +161,7 @@ class App(ttk.App):
                 "Reloading will stop and reset the simulation. Continue?",
                 "Reload Model",
                 parent=self,
-            ) == ttk.L("Yes"):
+            ) == ttk.L("No"):
                 return
             self.simulation_controls.pause()
 

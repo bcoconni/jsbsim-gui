@@ -21,6 +21,7 @@ from pathlib import Path
 import tempfile
 import tkinter as tk
 import unittest
+from types import SimpleNamespace
 from tkinter import ttk
 from unittest.mock import patch
 
@@ -32,6 +33,7 @@ from jsbsim_gui.textview import (
     XMLSyntaxColors,
     TextViewOptionsTab,
 )
+from tests.gui_test_utils import reset_ttkbootstrap_style
 
 
 class TestOptions(Options):
@@ -120,6 +122,7 @@ class TestOptionsModel(unittest.TestCase):
 
 class TestOptionsWindow(unittest.TestCase):
     def setUp(self):
+        reset_ttkbootstrap_style()
         self.root = tk.Tk()
         self.root.withdraw()
         self.temp_dir = tempfile.TemporaryDirectory()
@@ -155,9 +158,8 @@ class TestOptionsWindow(unittest.TestCase):
         window = OptionsWindow(self.root)
         xml_tab = TextViewOptionsTab(window)
         window.add_option_tab(xml_tab, "XML Syntax")
-        with patch(
-            "tkinter.colorchooser.askcolor", return_value=((18, 52, 86), "#123456")
-        ):
+        with patch("jsbsim_gui.widget.ttk.ColorChooserDialog") as color_dialog:
+            color_dialog.return_value.result = SimpleNamespace(hex="#123456")
             xml_tab._color_choosers["tag"].choose_color()
 
         self.assertEqual(xml_tab._current_colors.tag, "#123456")
@@ -192,12 +194,12 @@ class TestOptionsWindow(unittest.TestCase):
         window = OptionsWindow(self.root)
         xml_tab = TextViewOptionsTab(window)
         window.add_option_tab(xml_tab, "XML Syntax")
+        dialog_results = [
+            SimpleNamespace(show=lambda: None, result=SimpleNamespace(hex="#123456")),
+            SimpleNamespace(show=lambda: None, result=SimpleNamespace(hex="#654321")),
+        ]
         with patch(
-            "tkinter.colorchooser.askcolor",
-            side_effect=[
-                ((18, 52, 86), "#123456"),
-                ((101, 67, 33), "#654321"),
-            ],
+            "jsbsim_gui.widget.ttk.ColorChooserDialog", side_effect=dialog_results
         ):
             xml_tab._color_choosers["active_line_color"].choose_color()
             xml_tab._color_choosers["selection_color"].choose_color()
@@ -252,6 +254,7 @@ class TestOptionsWindow(unittest.TestCase):
 
 class TestXMLSourceCodeViewOptionsIntegration(unittest.TestCase):
     def setUp(self):
+        reset_ttkbootstrap_style()
         self.root = tk.Tk()
         self.root.withdraw()
         self.temp_dir = tempfile.TemporaryDirectory()

@@ -454,7 +454,7 @@ class FindWindow(ttk.Toplevel):
         select_text: Callable[[str, FileState, int, int], None],
         move_cursor: Callable[[FileState, int, int], None],
     ):
-        super().__init__("Find")
+        super().__init__("Find", master=master)
         self.transient(master)
 
         # Search mode selector

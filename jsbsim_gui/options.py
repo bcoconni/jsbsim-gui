@@ -86,7 +86,7 @@ class OptionsTab(ttk.Frame, ABC):
 
 class OptionsWindow(ttk.Toplevel):
     def __init__(self, master: tk.Tk | tk.Toplevel, **kw):
-        super().__init__("Options", **kw)
+        super().__init__("Options", master=master, **kw)
         self.resizable(False, False)
 
         self._notebook = ttk.Notebook(self)

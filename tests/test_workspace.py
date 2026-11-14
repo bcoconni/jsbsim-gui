@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import ttkbootstrap as ttk
 
 from jsbsim_gui.app import App
 from jsbsim_gui.controller import Controller
@@ -21,10 +22,12 @@ from jsbsim_gui.edit_actions import EditAction
 from jsbsim_gui.plotinfo_list import PlotInfoList
 from jsbsim_gui.project_files import ProjectFiles
 from jsbsim_gui.textview import XMLSourceCodeView
+from tests.gui_test_utils import reset_ttkbootstrap_style
 
 
 class TestWorkspace(unittest.TestCase):
     def setUp(self):
+        reset_ttkbootstrap_style()
         self.app = App()
         self.app.withdraw()
         filename = Path(self.app.root_dir) / "aircraft" / "c172p" / "c172p.xml"
@@ -77,9 +80,9 @@ class TestWorkspace(unittest.TestCase):
         self.app.deiconify()
         self.app.update_idletasks()
         initial_width = self.app.property_tree.winfo_width()
-        sash_x, sash_y = self.app._workspace_sash.sash_coord(0)
+        sash_x = self.app._workspace_sash.sashpos(0)
 
-        self.app._workspace_sash.sash_place(0, sash_x + 100, sash_y)
+        self.app._workspace_sash.sashpos(0, sash_x + 100)
         self.app.update_idletasks()
 
         self.assertGreater(self.app.left_frame.winfo_width(), initial_width)
@@ -305,7 +308,7 @@ class TestWorkspace(unittest.TestCase):
     def test_find_window_closes_after_reload_and_workspace_replacement(self):
         window = self.app._open_find_window()
         with patch.object(self.app._controller, "reload", return_value=False):
-            with patch("jsbsim_gui.app.showerror"):
+            with patch("jsbsim_gui.app.ttk.Messagebox.show_error"):
                 self.app.reload_model()
         self.assertTrue(window.winfo_exists())
         self.app.reload_model()
@@ -320,7 +323,7 @@ class TestWorkspace(unittest.TestCase):
     def test_reload_requires_saved_files_and_confirms_running(self):
         run = self.app.simulation_controls
         self.files.current_file.is_modified = True
-        with patch("jsbsim_gui.app.showerror") as error:
+        with patch("jsbsim_gui.app.ttk.Messagebox.show_error") as error:
             with patch.object(self.app._controller, "reload") as reload_model:
                 self.app.reload_model()
                 error.assert_called_once()
@@ -328,7 +331,9 @@ class TestWorkspace(unittest.TestCase):
         self.files.current_file.is_modified = False
         run.run_ic()
         run.run()
-        with patch("jsbsim_gui.app.askyesno", return_value=False):
+        with patch(
+            "jsbsim_gui.app.ttk.Messagebox.yesno", return_value=ttk.L("No")
+        ):
             with patch.object(self.app._controller, "reload") as reload_model:
                 self.app.reload_model()
                 reload_model.assert_not_called()
@@ -339,7 +344,7 @@ class TestWorkspace(unittest.TestCase):
         old_fdm = self.app._controller.fdm
         old_tree = self.app.property_view.widget
         with patch.object(self.app._controller, "reload", return_value=False):
-            with patch("jsbsim_gui.app.showerror") as error:
+            with patch("jsbsim_gui.app.ttk.Messagebox.show_error") as error:
                 self.app.reload_model()
                 error.assert_called_once()
         self.assertIs(self.app._controller.fdm, old_fdm)
@@ -349,7 +354,9 @@ class TestWorkspace(unittest.TestCase):
         run = self.app.simulation_controls
         run.run_ic()
         run.run()
-        with patch("jsbsim_gui.app.askyesno", return_value=True) as confirm:
+        with patch(
+            "jsbsim_gui.app.ttk.Messagebox.yesno", return_value=ttk.L("Yes")
+        ) as confirm:
             self.app.reload_model()
         confirm.assert_called_once()
         self.assertIsNone(run.update_id)
@@ -358,7 +365,10 @@ class TestWorkspace(unittest.TestCase):
     def test_cancel_model_change_preserves_workspace(self):
         self.files.current_file.is_modified = True
         old_controller = self.app._controller
-        with patch("jsbsim_gui.project_files.askyesnocancel", return_value=None):
+        with patch(
+            "jsbsim_gui.project_files.ttk.Messagebox.yesnocancel",
+            return_value=None,
+        ):
             result = self.app.open_file("unused.xml", "other", Controller.load_aircraft)
         self.assertIsNone(result)
         self.assertIs(self.app.editor, self.editor)
@@ -374,7 +384,10 @@ class TestWorkspace(unittest.TestCase):
     def test_failed_save_cancels_model_change(self):
         self.files.current_file.is_modified = True
         old_controller = self.app._controller
-        with patch("jsbsim_gui.project_files.askyesnocancel", return_value=True):
+        with patch(
+            "jsbsim_gui.project_files.ttk.Messagebox.yesnocancel",
+            return_value=ttk.L("Yes"),
+        ):
             with patch.object(self.files, "save_all", return_value=False):
                 result = self.app.open_file(
                     "unused.xml", "other", Controller.load_aircraft

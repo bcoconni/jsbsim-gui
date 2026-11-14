@@ -19,10 +19,12 @@ import tkinter as tk
 import unittest
 
 from jsbsim_gui.consoles_panel import Console, LogColor, LogSegment, LogTags
+from tests.gui_test_utils import reset_ttkbootstrap_style
 
 
 class TestConsoleFileLinkCallback(unittest.TestCase):
     def setUp(self):
+        reset_ttkbootstrap_style()
         self.root = tk.Tk()
         self.root.withdraw()
 

@@ -12,10 +12,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from jsbsim_gui.simulation_controls import SimulationControls
+from tests.gui_test_utils import reset_ttkbootstrap_style
 
 
 class TestSimulationControls(unittest.TestCase):
     def setUp(self):
+        reset_ttkbootstrap_style()
         self.root = tk.Tk()
         self.root.withdraw()
         self.controller = Mock()
@@ -70,7 +72,9 @@ class TestSimulationControls(unittest.TestCase):
         self.on_trimmed.assert_called_once()
 
         self.controller.trim.return_value = False
-        with patch("jsbsim_gui.simulation_controls.showerror") as error:
+        with patch(
+            "jsbsim_gui.simulation_controls.ttk.Messagebox.show_error"
+        ) as error:
             self.controls.trim_button.invoke()
             error.assert_called_once()
         self.on_trimmed.assert_called_once()
