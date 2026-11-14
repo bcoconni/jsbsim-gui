@@ -397,7 +397,7 @@ class PropertyOccurrencesTree(SearchableTree):
             file_state = self._file_states[file_path]
             lines = file_state.content.split("\n")
             xml_icon = ttk.Icon(
-                "file-earmark-code", size=self.tree.font_size, color="primary"
+                "filetype-xml", size=self.tree.font_size, color="primary"
             )
 
             for occurence in node_occurrences:

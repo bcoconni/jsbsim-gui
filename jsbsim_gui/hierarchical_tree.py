@@ -57,7 +57,7 @@ class HierarchicalTree(EditableFrame):
 
         style_name = self._tree.cget("style") or "Treeview"
         font_spec = ttk.Style().lookup(style_name, "font")
-        self.font_size = tkfont.Font(root=self._tree, font=font_spec).actual("size")
+        self.font_size = tkfont.Font(root=self._tree, font=font_spec).actual("size") + 6
         self.create_tree_nodes(nodes, is_open)
 
         # Vertical scrollbar
@@ -490,13 +490,11 @@ class FileTree(HierarchicalTree):
         self._tree.configure(show="tree", selectmode=tk.BROWSE)
         self._tree.tag_configure("modified", foreground="red")
 
-        xml_icon = ttk.Icon("file-earmark-code", size=self.font_size, color="primary")
+        xml_icon = ttk.Icon("filetype-xml", size=self.font_size, color="primary")
         for node in self._get_filtered_nodes(".xml"):
             self._tree.item(node, image=xml_icon)
 
-        csv_icon = ttk.Icon(
-            "file-earmark-spreadsheet", size=self.font_size, color="primary"
-        )
+        csv_icon = ttk.Icon("filetype-csv", size=self.font_size, color="primary")
         for node in self._get_filtered_nodes(".csv"):
             self._tree.item(node, image=csv_icon)
 
