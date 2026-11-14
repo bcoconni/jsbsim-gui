@@ -79,6 +79,7 @@ class TestHierarchicalTreeFilter(unittest.TestCase):
             )
         )
         self.tree._hidden_items = []
+        self.tree._token_match = lambda token, name: token in name
 
     def test_matches_text_at_any_level_then_child_name(self) -> None:
         self.assertTrue(self.tree.filter("eng/rpm"))

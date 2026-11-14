@@ -16,11 +16,58 @@
 
 import re
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
+from typing import Callable, Iterable, TypeVar
 from xml.parsers import expat
 
 _XML_TAG_PATTERN = re.compile(rb"""<(?:[^>"']|"[^"]*"|'[^']*')*>""")
 _XML_ATTRIBUTE_PATTERN = re.compile(rb"""\s+([^\s=/>]+)\s*=\s*(['"])(.*?)\2""", re.S)
+
+
+def token_with_index_match(token: str, text: str) -> bool:
+    if token.endswith("]"):
+        if token.endswith("[0]"):
+            if (not text.endswith("]") or text.endswith("[0]")) and token[:-3] in text:
+                return True
+        else:
+            index_start = token.find("[")
+            if token[:index_start] in text and text.endswith(token[index_start:]):
+                return True
+    elif token in text:
+        return True
+
+    return False
+
+
+T = TypeVar("T")
+
+
+def tree_find_pattern(
+    tree: T,
+    pattern: str,
+    get_children: Callable[[T], Iterable[T]],
+    get_name: Callable[[T], str],
+    token_match: Callable[[str, str], bool],
+) -> list[T]:
+    candidates = get_children(tree)
+    matching_nodes: list[T] = []
+    first_token = True
+
+    for token in pattern.split("/"):
+        matching_nodes = []
+        for child in candidates:
+            if token_match(token, get_name(child)):
+                matching_nodes.append(child)
+
+            if first_token:
+                matching_nodes.extend(
+                    tree_find_pattern(child, token, get_children, get_name, token_match)
+                )
+
+        first_token = False
+        candidates = chain.from_iterable(get_children(node) for node in matching_nodes)
+    return matching_nodes
 
 
 class _InterruptDescent(Exception):

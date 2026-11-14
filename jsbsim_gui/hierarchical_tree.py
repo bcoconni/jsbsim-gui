@@ -27,6 +27,7 @@ import ttkbootstrap as ttk
 from jsbsim import FGPropertyNode
 
 from .edit_actions import SHORTCUT_MODIFIER, EditableFrame, EditAction
+from .tree_node import token_with_index_match, tree_find_pattern
 from .widget import TextBox
 
 
@@ -82,6 +83,9 @@ class HierarchicalTree(EditableFrame):
         self.selection_set = self._tree.selection_set
         self.set = self._tree.set
         self.yscrollbar_set = self._yscrollbar.set
+        self._token_match: Callable[[str, str], bool] = (
+            lambda token, text: token in text
+        )
 
     def create_tree_nodes(self, nodes: list[str], is_open: bool = True) -> None:
         folder_icon = ttk.Icon("folder-fill", size=self.font_size, color="warning")
@@ -138,23 +142,13 @@ class HierarchicalTree(EditableFrame):
 
     def _get_filtered_nodes(self, pattern: str, parent_id: str = "") -> list[str]:
         tree = self._tree
-        candidates = tree.get_children(parent_id)
-        first_token = True
-
-        for token in pattern.split("/"):
-            matching_nodes: list[str] = []
-            for child_id in candidates:
-                if token in tree.item(child_id, "text"):
-                    matching_nodes.append(child_id)
-
-                if first_token:
-                    matching_nodes.extend(self._get_filtered_nodes(token, child_id))
-
-            first_token = False
-            candidates = chain.from_iterable(
-                tree.get_children(node_id) for node_id in matching_nodes
-            )
-        return matching_nodes
+        return tree_find_pattern(
+            parent_id,
+            pattern,
+            lambda node_id: tree.get_children(node_id),
+            lambda node_id: tree.item(node_id, "text"),
+            self._token_match,
+        )
 
     def filter(self, pattern: str) -> bool:
         tree = self._tree
@@ -341,6 +335,7 @@ class PropertyTree(SearchableTree):
         tree.configure_tree(displaycolumns=("value",))  # Hide the node columns
         tree.heading("#0", text="Property")
         tree.heading("value", text="Value")
+        tree._token_match = token_with_index_match
         self._initialize_values(sorted_properties, sorted_names)
         self._rename_indexed_nodes()
         self._bind_ids_to_nodes("", common_root)

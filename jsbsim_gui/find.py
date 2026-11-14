@@ -27,7 +27,14 @@ import ttkbootstrap as ttk
 from .controller import Controller
 from .file_state import FileState
 from .hierarchical_tree import HierarchicalTree, SearchableTree
-from .tree_node import TextRegion, TreeNode, TreeNodeConditionalIterator, XMLNode
+from .tree_node import (
+    TextRegion,
+    TreeNode,
+    TreeNodeConditionalIterator,
+    XMLNode,
+    tree_find_pattern,
+    token_with_index_match,
+)
 
 
 class XMLTree(SearchableTree):
@@ -102,33 +109,13 @@ class PropertyTreeNode(TreeNode):
         return None
 
     def find_pattern(self, pattern: str) -> list[TreeNode]:
-        candidates = self.children
-        matching_nodes: list[TreeNode] = []
-        first_token = True
-
-        for token in pattern.split("/"):
-            matching_nodes = []
-            for child in candidates:
-                if token.endswith("]"):
-                    if token.endswith("[0]"):
-                        if child.name[-1] != "]" and token[:-3] in child.name:
-                            matching_nodes.append(child)
-                    else:
-                        index_start = token.find("[")
-                        if token[:index_start] in child.name and child.name.endswith(
-                            token[index_start:]
-                        ):
-                            matching_nodes.append(child)
-                elif token in child.name:
-                    matching_nodes.append(child)
-
-                if first_token:
-                    assert isinstance(child, PropertyTreeNode)
-                    matching_nodes.extend(child.find_pattern(token))
-
-            first_token = False
-            candidates = chain.from_iterable(node.children for node in matching_nodes)
-        return matching_nodes
+        return tree_find_pattern(
+            self,
+            pattern,
+            lambda node: node.children,
+            lambda node: node.name,
+            token_with_index_match,
+        )
 
 
 def _node_in_text(
