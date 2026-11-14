@@ -33,58 +33,67 @@ from jsbsim_gui.tree_node import TextRegion, XMLNode, XMLNodeBuilder
 
 
 class TestPropertySearch(unittest.TestCase):
-    def test_numeric_index_wildcards_match_optional_zero_and_one_or_more_digits(
-        self,
-    ) -> None:
+    def _make_tree(self, paths: tuple[str, ...]) -> PropertyOccurrencesTree:
         tree = PropertyOccurrencesTree.__new__(PropertyOccurrencesTree)
-        tree._controller = Mock()
-        tree._controller.get_property_list.return_value = [
-            Mock(get_fully_qualified_name=Mock(return_value=path))
-            for path in (
+        tree._property_tree = PropertyTreeNode("")
+        for path in paths:
+            tree._property_tree.add(path.replace("[0]", ""))
+        tree._property_root_name = "/fdm"
+        return tree
+
+    def test_literal_index_pattern_matches_only_that_property(self) -> None:
+        tree = self._make_tree(
+            (
                 "/fdm/engine/blade",
                 "/fdm/engine[0]/blade",
                 "/fdm/engine[1]/blade",
                 "/fdm/engine[12]/blade",
                 "/fdm/engine[a]/blade",
             )
-        ]
-        tree._controller.get_property_root.return_value = Mock(
-            get_fully_qualified_name=Mock(return_value="/fdm")
         )
 
-        property_tree, _ = tree._find_matching_properties("engine[#]/blade")
+        property_tree, _ = tree._find_matching_properties("engine[1]/blade")
 
         self.assertEqual(
             [node.path for node in property_tree],
             [
                 "",
                 "/fdm",
-                "/fdm/engine",
-                "/fdm/engine/blade",
                 "/fdm/engine[1]",
                 "/fdm/engine[1]/blade",
-                "/fdm/engine[12]",
-                "/fdm/engine[12]/blade",
             ],
         )
 
-    def test_terminal_index_wildcard_requires_a_path_boundary(self) -> None:
-        tree = PropertyOccurrencesTree.__new__(PropertyOccurrencesTree)
-        tree._controller = Mock()
-        tree._controller.get_property_list.return_value = [
-            Mock(get_fully_qualified_name=Mock(return_value=path))
-            for path in (
+    def test_literal_index_pattern_does_not_match_another_index(self) -> None:
+        tree = self._make_tree(
+            (
                 "/fdm/n1",
                 "/fdm/n1/gen",
                 "/fdm/n1[23]/gen",
                 "/fdm/n1-gen",
             )
-        ]
-        tree._controller.get_property_root.return_value = Mock(
-            get_fully_qualified_name=Mock(return_value="/fdm")
         )
 
-        property_tree, _ = tree._find_matching_properties("n1[#]")
+        property_tree, _ = tree._find_matching_properties("n1[23]")
+        self.assertEqual(
+            [node.path for node in property_tree],
+            ["", "/fdm", "/fdm/n1[23]", "/fdm/n1[23]/gen"],
+        )
+
+        property_tree, _ = tree._find_matching_properties("n1[2]")
+        self.assertEqual([node.path for node in property_tree], [""])
+
+    def test_unindexed_pattern_matches_zero_and_numeric_indices(self) -> None:
+        tree = self._make_tree(
+            (
+                "/fdm/n1[0]/gen",
+                "/fdm/n1/gen",
+                "/fdm/n1[2]/gen",
+            )
+        )
+
+        property_tree, _ = tree._find_matching_properties("n1/gen")
+
         self.assertEqual(
             [node.path for node in property_tree],
             [
@@ -92,13 +101,10 @@ class TestPropertySearch(unittest.TestCase):
                 "/fdm",
                 "/fdm/n1",
                 "/fdm/n1/gen",
-                "/fdm/n1[23]",
-                "/fdm/n1[23]/gen",
+                "/fdm/n1[2]",
+                "/fdm/n1[2]/gen",
             ],
         )
-
-        property_tree, _ = tree._find_matching_properties("n1[#]-gen")
-        self.assertEqual([node.path for node in property_tree], [""])
 
 
 class TestPropertyTreeNode(unittest.TestCase):
@@ -134,9 +140,9 @@ class TestPropertyTreeNode(unittest.TestCase):
             [node.path for node in tree],
             ["", "/fdm", "/fdm/engine", "/fdm/engine/rpm", "/fdm/engine/thrust"],
         )
-        engine = tree.find("/fdm/engine")
+        engine = tree.find_node("/fdm/engine")
         self.assertIsNotNone(engine)
-        rpm = tree.find("/fdm/engine/rpm")
+        rpm = tree.find_node("/fdm/engine/rpm")
         self.assertIsNotNone(rpm)
         assert rpm is not None
         self.assertIs(rpm.parent, engine)
@@ -151,11 +157,61 @@ class TestPropertyTreeNode(unittest.TestCase):
     def test_find_existing_and_missing_paths(self) -> None:
         tree = PropertyTreeNode("/a/b/c")
         tree.add("/a/d")
-        self.assertIs(tree.find("/a/b/c"), tree.children[0].children[0].children[0])
-        self.assertIs(tree.find("/a"), tree.children[0])
+        self.assertIs(
+            tree.find_node("/a/b/c"), tree.children[0].children[0].children[0]
+        )
+        self.assertIs(tree.find_node("/a"), tree.children[0])
         for path in ("/missing", "/a/missing", "/a/b/c/missing", "/a/bc"):
             with self.subTest(path=path):
-                self.assertIsNone(tree.find(path))
+                self.assertIsNone(tree.find_node(path))
+
+    def test_find_pattern_recurses_for_first_token_and_matches_path_sequence(
+        self,
+    ) -> None:
+        tree = PropertyTreeNode("")
+        for path in (
+            "/fdm/aircraft/wing/span",
+            "/fdm/engine/aircraft/wing/area",
+            "/fdm/engine/aircraft/wingtip/span",
+            "/fdm/engine/aircraft/fuselage/wing/span",
+        ):
+            tree.add(path)
+
+        self.assertEqual(
+            [node.path for node in tree.find_pattern("aircraft/wing/span")],
+            [
+                "/fdm/aircraft/wing/span",
+                "/fdm/engine/aircraft/wingtip/span",
+            ],
+        )
+
+    def test_find_pattern_matches_zero_and_literal_indices(self) -> None:
+        tree = PropertyTreeNode("")
+        for path in ("/fdm/n1", "/fdm/n1[2]", "/fdm/n1[12]"):
+            tree.add(path)
+
+        self.assertEqual(
+            [node.path for node in tree.find_pattern("n1[0]")], ["/fdm/n1"]
+        )
+        self.assertEqual(
+            [node.path for node in tree.find_pattern("n1[2]")], ["/fdm/n1[2]"]
+        )
+        self.assertEqual(tree.find_pattern("n1[1]"), [])
+        self.assertEqual(
+            [node.path for node in tree.find_pattern("n1")],
+            ["/fdm/n1", "/fdm/n1[2]", "/fdm/n1[12]"],
+        )
+
+    def test_find_pattern_empty_pattern_returns_all_descendants(self) -> None:
+        tree = PropertyTreeNode("")
+        for path in ("/fdm/engine/rpm", "/fdm/position/altitude"):
+            tree.add(path)
+
+        self.assertEqual(
+            [node.path for node in tree.find_pattern("")],
+            [node.path for node in tree][1:],
+        )
+        self.assertEqual(PropertyTreeNode("").find_pattern(""), [])
 
 
 class TestPropertyTextSearch(unittest.TestCase):
@@ -235,7 +291,7 @@ class TestPropertyTextSearch(unittest.TestCase):
         self.assertEqual(_node_in_text(self.tree, text, False), (25, 40))
 
     def test_recursive_match_respects_start_and_end(self) -> None:
-        branch = self.tree.find("/fdm")
+        branch = self.tree.find_node("/fdm")
         self.assertIsInstance(branch, PropertyTreeNode)
         assert isinstance(branch, PropertyTreeNode)
         text = "prefix /fdm/engine/rpm"

@@ -16,7 +16,6 @@
 # this program; if not, see <http://www.gnu.org/licenses/>
 
 import copy
-import re
 import tkinter as tk
 from dataclasses import asdict
 from itertools import chain
@@ -75,28 +74,61 @@ class PropertyTreeNode(TreeNode):
             child = PropertyTreeNode(names[1])
             child.parent = self
 
-    def add(self, node_name: str) -> None:
+    def add(self, node_name: str) -> TreeNode:
         names = node_name.split("/", maxsplit=1)
         child_names = names[1].split("/", maxsplit=1)
         for child in self.children:
             assert isinstance(child, PropertyTreeNode)
             if child.name == child_names[0]:
                 if len(child_names) == 2:
-                    child.add(names[1])
-                return
-        child = PropertyTreeNode(names[1])
-        child.parent = self
+                    return child.add(names[1])
+                return child
 
-    def find(self, node_name: str) -> TreeNode | None:
+        node = PropertyTreeNode(names[1])
+        node.parent = self
+        while node.children:
+            node = node.children[0]
+        return node
+
+    def find_node(self, node_name: str) -> TreeNode | None:
         names = node_name.split("/", maxsplit=1)
         child_names = names[1].split("/", maxsplit=1)
         for child in self.children:
             assert isinstance(child, PropertyTreeNode)
             if child.name == child_names[0]:
                 if len(child_names) == 2:
-                    return child.find(names[1])
+                    return child.find_node(names[1])
                 return child
         return None
+
+    def find_pattern(self, pattern: str) -> list[TreeNode]:
+        candidates = self.children
+        matching_nodes: list[TreeNode] = []
+        first_token = True
+
+        for token in pattern.split("/"):
+            matching_nodes = []
+            for child in candidates:
+                if token.endswith("]"):
+                    if token.endswith("[0]"):
+                        if child.name[-1] != "]" and token[:-3] in child.name:
+                            matching_nodes.append(child)
+                    else:
+                        index_start = token.find("[")
+                        if token[:index_start] in child.name and child.name.endswith(
+                            token[index_start:]
+                        ):
+                            matching_nodes.append(child)
+                elif token in child.name:
+                    matching_nodes.append(child)
+
+                if first_token:
+                    assert isinstance(child, PropertyTreeNode)
+                    matching_nodes.extend(child.find_pattern(token))
+
+            first_token = False
+            candidates = chain.from_iterable(node.children for node in matching_nodes)
+        return matching_nodes
 
 
 def _node_in_text(
@@ -310,7 +342,6 @@ class PropertyOccurrencesTree(SearchableTree):
             master, lambda parent: HierarchicalTree(parent, [], ["content"], True)
         )
         self._occurrence_data: dict[str, tuple[FileState, TextRegion]] = {}
-        self._controller = controller
         self._file_states = file_states
         self._xml_trees = _normalize_attribute_names(xml_trees)
         self._select_text = select_text
@@ -335,6 +366,17 @@ class PropertyOccurrencesTree(SearchableTree):
         buttons_frame.columnconfigure(0, weight=1, uniform="controls")
         buttons_frame.columnconfigure(1, weight=1, uniform="controls")
         buttons_frame.grid(column=0, row=3, sticky=tk.NSEW)
+
+        property_root = controller.get_property_root()
+        self._property_root_name = (
+            property_root.get_fully_qualified_name() if property_root else ""
+        )
+
+        self._property_tree = PropertyTreeNode("")
+        for prop in controller.get_property_list():
+            full_path = prop.get_fully_qualified_name()
+            normalized_path = full_path.replace("[0]", "")
+            self._property_tree.add(normalized_path)
 
     def set_occurrences(self, occurrences: dict[Path, list[TextRegion]]) -> None:
         self._occurrence_data = {}
@@ -369,12 +411,12 @@ class PropertyOccurrencesTree(SearchableTree):
                 self._occurrence_data[occurrence_id] = (file_state, occurence)
 
     def _search(self) -> None:
-        property_path = self.get_search_text()
-        if not property_path or len(property_path) < 2:
+        search_pattern = self.get_search_text()
+        if not search_pattern:
             self.set_occurrences({})
             return
 
-        property_tree, root = self._find_matching_properties(property_path)
+        property_tree, root = self._find_matching_properties(search_pattern)
         occurrences: dict[Path, list[TextRegion]] = {}
         if property_tree.children:
             occurrences = _search_node_occurrences(property_tree, root, self._xml_trees)
@@ -386,35 +428,23 @@ class PropertyOccurrencesTree(SearchableTree):
         self._selected_entry = -1
 
     def _find_matching_properties(
-        self, property_path: str
+        self, search_pattern: str
     ) -> tuple[TreeNode, TreeNode | None]:
+        filtered_tree = PropertyTreeNode("")
+        matching_nodes = self._property_tree.find_pattern(search_pattern)
 
-        search_pattern: list[str] = []
-        for item in property_path.split("/"):
-            if item.endswith("[0]"):
-                search_pattern.append(re.escape(item[:-3]))
-            elif item.endswith("[#]"):
-                search_pattern.append(re.escape(item[:-3]) + r"(\[[0-9]+\])?(?=/|$)")
+        for node in copy.deepcopy(matching_nodes):
+            if node.parent and node.parent.name:
+                parent_path = node.parent.path
+                node.parent = filtered_tree.add(parent_path)
             else:
-                search_pattern.append(re.escape(item))
+                node.parent = filtered_tree
 
-        search_path = re.compile(r"/".join(search_pattern))
-        property_tree = PropertyTreeNode("")
+        if self._property_root_name == "":
+            return (filtered_tree, None)
 
-        for prop in self._controller.get_property_list():
-            full_path = prop.get_fully_qualified_name()
-            normalized_path = full_path.replace("[0]", "")
-
-            if search_path.search(normalized_path):
-                property_tree.add(normalized_path)
-
-        property_root = self._controller.get_property_root()
-        if property_root is None:
-            return (property_tree, None)
-
-        root_name = property_root.get_fully_qualified_name()
-        relative_property_tree = property_tree.find(root_name)
-        return property_tree, relative_property_tree
+        relative_property_tree = filtered_tree.find_node(self._property_root_name)
+        return filtered_tree, relative_property_tree
 
     def _on_entry_selected(self, _event: tk.Event | None) -> None:
         selection = self.tree.selection()
