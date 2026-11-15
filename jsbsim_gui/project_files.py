@@ -35,16 +35,12 @@ class ProjectFiles(LabeledWidget):
         file_selected: Callable[[FileState], None],
         get_editor_content: Callable[[], str],
         invalid_file: Callable[[FileState, int, int], None],
-        has_dirty_files: Callable[[bool], None],
-        file_updated: Callable[[], None],
     ):
         super().__init__(master, "Project Files", True)
         self._controller = controller
         self._file_selected = file_selected
         self._get_editor_content = get_editor_content
         self._invalid_file = invalid_file
-        self._has_dirty_files = has_dirty_files
-        self._file_updated = file_updated
         self._file_states = self._load_file_states()
         filepath = controller.get_relative_path(controller.filename)
         self.current_file = self._file_states[filepath]
@@ -82,16 +78,15 @@ class ProjectFiles(LabeledWidget):
         self._fileview.see(file_id)
         self._fileview.selection_set([file_id])
 
-    def mark_current_modified(self, modified: bool) -> None:
-        if modified and not self.current_file.is_modified:
+    def mark_current_modified(self) -> None:
+        if not self.current_file.is_modified:
             self.current_file.is_modified = True
             self._fileview.highlight_file(self.current_file.filepath)
-            self._has_dirty_files(True)
 
     def has_modified_files(self) -> bool:
         return any(state.is_modified for state in self._file_states.values())
 
-    def refresh_model(self) -> None:
+    def reload_model(self) -> None:
         file_states = self._load_file_states()
         current_path = self.current_file.filepath
         if current_path not in file_states:
@@ -115,8 +110,6 @@ class ProjectFiles(LabeledWidget):
 
         if self.current_file.write():
             self._fileview.clear_highlight(self.current_file.filepath)
-            self._has_dirty_files(self.has_modified_files())
-            self._file_updated()
             return True
 
         return False
@@ -145,8 +138,6 @@ class ProjectFiles(LabeledWidget):
                 return False
             self._fileview.clear_highlight(file_state.filepath)
 
-        self._has_dirty_files(False)
-        self._file_updated()
         return True
 
     def prompt_save_if_modified(self, message: str) -> bool:

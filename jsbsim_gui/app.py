@@ -172,9 +172,12 @@ class App(ttk.App):
             success = self._controller.reload()
             if success:
                 self._close_find_window()
-                self.project_files.refresh_model()
+                self.project_files.reload_model()
                 self.editor.new_content(self.project_files.current_file.content)
-                self._create_property_tree()
+                root = self._controller.get_property_root()
+                assert root is not None
+                properties = self._controller.get_property_list()
+                self.property_tree.reload_properties(properties, root)
                 self.plots_view.clear_simulation_plots()
                 self.simulation_controls.reset_for_reload()
         except (
@@ -201,19 +204,6 @@ class App(ttk.App):
     def _mark_reload_pending(self) -> None:
         self._statusbar.set_text("Files saved. Reload the model to apply changes.")
 
-    def _create_property_tree(self) -> None:
-        assert self._controller is not None
-        if self.property_view.widget is not None:
-            self.property_view.widget.destroy()
-        root = self._controller.get_property_root()
-        assert root is not None
-        self.property_tree = PropertyTree(
-            self.property_view, self._controller.get_property_list(), root
-        )
-        self.property_tree.tree.bind(f"<{SHORTCUT_MODIFIER}-f>", self._find_property)
-        self.property_view.set_widget(self.property_tree)
-        self.dnd_properties = DnDProperties(self.property_tree, self.plots_view)
-
     def _select_source_file(self, file_state: FileState) -> None:
         self.notebook.select(self.editor)
         assert self.project_files is not None
@@ -225,7 +215,8 @@ class App(ttk.App):
     def _on_editor_modified(self, event: tk.Event) -> None:
         assert self.project_files is not None
         assert isinstance(event.widget, tk.Text)
-        self.project_files.mark_current_modified(event.widget.edit_modified())
+        self.project_files.mark_current_modified()
+        self.mark_title_modified(True)
 
     def _get_editor_content(self) -> str:
         assert self.editor is not None
@@ -254,12 +245,10 @@ class App(ttk.App):
         self.editor.move_cursor(f"{line}.{column}", True)
 
     def _open_find_window(self) -> FindWindow:
-        assert self._controller is not None
-        assert self.project_files is not None and self.editor is not None
-        editor = self.editor
         if self._find_window is not None and self._find_window.winfo_exists():
             self._find_window.lift()
         else:
+            assert self._controller is not None and self.project_files is not None
             self._find_window = FindWindow(
                 self,
                 self._controller,
@@ -318,8 +307,6 @@ class App(ttk.App):
             self._select_source_file,
             self._get_editor_content,
             self._on_invalid_file,
-            self.mark_title_modified,
-            self._mark_reload_pending,
         )
         self.project_files.grid(column=0, row=0, sticky=tk.NSEW)
         initial_file = self.project_files.current_file
@@ -328,16 +315,22 @@ class App(ttk.App):
         )
         self.editor.config(padding=(2, 2))
         self.editor.bind(f"<{SHORTCUT_MODIFIER}-s>", lambda e: self.save_file())
-        self.editor.bind("<<Modified>>", self._on_editor_modified)
+        self.editor.bind("<<SourceModified>>", self._on_editor_modified, add="+")
         self.notebook.add(self.editor, text=initial_file.filepath.name)
         self.plots_view = PlotsView(self.notebook, self._controller)
         self.notebook.add(self.plots_view, text="Plots")
 
+        root = self._controller.get_property_root()
+        assert root is not None
+        properties = self._controller.get_property_list()
         self.property_view = LabeledWidget(
             self.left_frame, "Property Explorer", foldable=True
         )
         self.property_view.grid(column=0, row=1, sticky=tk.NSEW)
-        self._create_property_tree()
+        self.property_tree = PropertyTree(self.property_view, properties, root)
+        self.property_tree.tree.bind(f"<{SHORTCUT_MODIFIER}-f>", self._find_property)
+        self.property_view.set_widget(self.property_tree)
+        self.dnd_properties = DnDProperties(self.property_tree, self.plots_view)
 
         self.csv_view = LabeledWidget(self.left_frame, "CSV Data", foldable=True)
         self.csv_view.bind("<<LabeledWidgetFold>>", self._on_csv_toggle)
@@ -389,12 +382,14 @@ class App(ttk.App):
             self.title(current_title)
 
     def save_file(self) -> None:
-        if self.project_files is not None:
-            self.project_files.save_file()
+        if self.project_files is not None and self.project_files.save_file():
+            self.mark_title_modified(self.project_files.has_modified_files())
+            self._mark_reload_pending()
 
     def save_all(self) -> None:
-        if self.project_files is not None:
-            self.project_files.save_all()
+        if self.project_files is not None and self.project_files.save_all():
+            self.mark_title_modified(False)
+            self._mark_reload_pending()
 
     def load_csv(self, path: Path) -> None:
         if self.editor is None:

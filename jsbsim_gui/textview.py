@@ -275,7 +275,6 @@ class SourceCodeView(TextView):
 
         if contents:
             self.new_content(contents)
-        self._update_active_line()
 
     def _on_destroy(self, event: tk.Event) -> None:
         if event.widget == self._text:
@@ -294,16 +293,19 @@ class SourceCodeView(TextView):
         self.set_display_options(display_options)
 
     def _on_text_modified(self, _event: tk.Event) -> None:
-        self._update_line_numbers()
-        self._update_active_line()
+        if self._text.edit_modified():
+            self._update_line_numbers()
+            self._update_active_line()
 
-        if self._highlight_timer:
-            self.after_cancel(self._highlight_timer)
-        self._highlight_timer = self.after(
-            self.HIGHLIGHT_DELAY_MS, self._update_highlighting
-        )
+            if self._highlight_timer:
+                self.after_cancel(self._highlight_timer)
+            self._highlight_timer = self.after(
+                self.HIGHLIGHT_DELAY_MS, self._update_highlighting
+            )
 
-        self._text.edit_modified(False)
+            self._text.event_generate("<<SourceModified>>")
+
+            self._text.edit_modified(False)
 
     def _update_highlighting(self) -> None:
         self._highlight_timer = None

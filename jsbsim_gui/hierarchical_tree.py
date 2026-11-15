@@ -55,6 +55,7 @@ class HierarchicalTree(EditableFrame):
         self._tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         self._hidden_items: list[tuple[str, str, int]] = []
         self._num_columns = len(columns_id)
+        self._token_match = lambda token, text: token in text
 
         style_name = self._tree.cget("style") or "Treeview"
         font_spec = ttk.Style().lookup(style_name, "font")
@@ -83,9 +84,6 @@ class HierarchicalTree(EditableFrame):
         self.selection_set = self._tree.selection_set
         self.set = self._tree.set
         self.yscrollbar_set = self._yscrollbar.set
-        self._token_match: Callable[[str, str], bool] = (
-            lambda token, text: token in text
-        )
 
     def create_tree_nodes(self, nodes: list[str], is_open: bool = True) -> None:
         folder_icon = ttk.Icon("folder-fill", size=self.font_size, color="warning")
@@ -120,7 +118,7 @@ class HierarchicalTree(EditableFrame):
     def bind(
         self,
         sequence: str | None,
-        func: Callable[[tk.Event], object],
+        func: Callable[[tk.Event], object] | None,
         add: bool | Literal["", "+"] | None = None,
     ) -> None:
         self._tree.bind(sequence, func, add)
@@ -145,7 +143,7 @@ class HierarchicalTree(EditableFrame):
         return tree_find_pattern(
             parent_id,
             pattern,
-            lambda node_id: tree.get_children(node_id),
+            tree.get_children,
             lambda node_id: tree.item(node_id, "text"),
             self._token_match,
         )
@@ -322,27 +320,37 @@ class PropertyTree(SearchableTree):
         self, master: tk.Widget, properties: list[FGPropertyNode], root: FGPropertyNode
     ):
         self._root = root
-        common_root, property_pairs = self.get_unified_property_names(properties)
-        sorted_properties = [pair[0] for pair in property_pairs]
-        sorted_names = [pair[1] for pair in property_pairs]
-        super().__init__(
-            master,
-            lambda parent: HierarchicalTree(parent, sorted_names, ["value"], False),
-        )
         self._properties: dict[str, FGPropertyNode] = {}
+        super().__init__(master, lambda parent: HierarchicalTree(parent, [], ["value"]))
+        self._create_property_tree(properties)
 
         tree = self.tree
         tree.configure_tree(displaycolumns=("value",))  # Hide the node columns
         tree.heading("#0", text="Property")
         tree.heading("value", text="Value")
         tree._token_match = token_with_index_match
-        self._initialize_values(sorted_properties, sorted_names)
-        self._rename_indexed_nodes()
-        self._bind_ids_to_nodes("", common_root)
         tree.bind("<Double-Button-1>", self._edit_property_value)
         self.tree.bind("<ButtonRelease-1>", self._update_visible_items, add="+")
 
         self.get_selected_property_names = self.tree.get_selected_items
+
+    def reload_properties(
+        self, properties: list[FGPropertyNode], root: FGPropertyNode
+    ) -> None:
+        self._root = root
+        self._properties = {}
+        self.tree.clear()
+        self._create_property_tree(properties)
+        self._search()
+
+    def _create_property_tree(self, properties: list[FGPropertyNode]) -> None:
+        common_root, property_pairs = self.get_unified_property_names(properties)
+        sorted_properties = [pair[0] for pair in property_pairs]
+        sorted_names = [pair[1] for pair in property_pairs]
+        self.tree.create_tree_nodes(sorted_names, False)
+        self._initialize_values(sorted_properties, sorted_names)
+        self._rename_indexed_nodes()
+        self._bind_ids_to_nodes("", common_root)
 
     def _rename_indexed_nodes(self, parent_id: str = "") -> None:
         tree = self.tree
@@ -484,6 +492,9 @@ class FileTree(HierarchicalTree):
         super().__init__(master, sorted(str(path) for path in file_names), [])
         self._tree.configure(show="tree", selectmode=tk.BROWSE)
         self._tree.tag_configure("modified", foreground="red")
+
+    def create_tree_nodes(self, nodes: list[str], is_open: bool = True) -> None:
+        super().create_tree_nodes(nodes, is_open)
 
         xml_icon = ttk.Icon("filetype-xml", size=self.font_size, color="primary")
         for node in self._get_filtered_nodes(".xml"):
