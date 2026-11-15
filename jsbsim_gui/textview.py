@@ -636,6 +636,8 @@ class TextViewOptionsTab(OptionsTab):
             lambda color: self._set_display_color("line_numbers_background", color),
         ).grid(row=5, column=0, columnspan=2, sticky=tk.EW, pady=2)
         display_frame.grid_columnconfigure(0, weight=1)
+        for i in range(6):
+            display_frame.rowconfigure(i, weight=1, uniform="controls")
 
         # Preview section
         preview_frame = ttk.LabelFrame(self, text="Preview", padding=4)

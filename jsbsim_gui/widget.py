@@ -55,20 +55,18 @@ class AutoClearLabel(ttk.Label):
 
 
 class LabeledWidget(EditableFrame):
-    def __init__(
-        self,
-        master: tk.Widget,
-        label: str,
-        collapsable: bool = False,
-        on_toggle: Callable[[bool], None] | None = None,
-    ):
+    def __init__(self, master: tk.Widget, label: str, foldable: bool = False):
         super().__init__(master)
         self.widget: EditableFrame | None = None
-        self._collapsed = False
-        self._on_toggle = on_toggle
-        if collapsable:
+        self._folded = False
+        if foldable:
+            ttk.Style().configure("Foldable.TButton", anchor=tk.W)
             self._label = ttk.Button(
-                self, text=label, icon="chevron-down", command=self._toggle_widget
+                self,
+                text=label,
+                icon="chevron-down",
+                style="Foldable.TButton",
+                command=self._toggle_widget,
             )
             self._label.grid(column=0, row=0, sticky=tk.NSEW)
         else:
@@ -76,10 +74,14 @@ class LabeledWidget(EditableFrame):
             self._label.grid(column=0, row=0, sticky=tk.NSEW, ipady=5)
         self._label.columnconfigure(0, weight=1)
 
+    @property
+    def folded(self):
+        return self._folded
+
     def set_widget(self, widget: EditableFrame) -> None:
         self.widget = widget
         self.widget.grid(column=0, row=1, sticky=tk.NSEW)
-        if self._collapsed:
+        if self._folded:
             self.widget.grid_remove()
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
@@ -91,15 +93,16 @@ class LabeledWidget(EditableFrame):
         if self.widget is None:
             return
 
-        if self._collapsed:
+        if self._folded:
             self.widget.grid()
             self._label.config(icon="chevron-down")
+            self.event_generate("<<LabeledWidgetUnfold>>")
         else:
             self.widget.grid_remove()
             self._label.config(icon="chevron-right")
-        self._collapsed = not self._collapsed
-        if self._on_toggle is not None:
-            self._on_toggle(self._collapsed)
+            self.event_generate("<<LabeledWidgetFold>>")
+
+        self._folded = not self._folded
 
     def apply_edit_action(self, action: EditAction) -> None:
         if self.widget is not None:

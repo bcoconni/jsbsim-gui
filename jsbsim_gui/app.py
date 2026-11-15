@@ -276,7 +276,8 @@ class App(ttk.App):
             find_window.find_property(names[0])
         return "break"
 
-    def _on_csv_toggle(self, collapsed: bool) -> None:
+    def _on_csv_toggle(self, _: tk.Event) -> None:
+        collapsed = self.csv_view.folded
         self.left_frame.grid_rowconfigure(1, weight=1 if collapsed else 2)
         self.left_frame.grid_rowconfigure(2, weight=0 if collapsed else 1)
 
@@ -332,13 +333,15 @@ class App(ttk.App):
         self.plots_view = PlotsView(self.notebook, self._controller)
         self.notebook.add(self.plots_view, text="Plots")
 
-        self.property_view = LabeledWidget(self.left_frame, "Property Explorer")
+        self.property_view = LabeledWidget(
+            self.left_frame, "Property Explorer", foldable=True
+        )
         self.property_view.grid(column=0, row=1, sticky=tk.NSEW)
         self._create_property_tree()
 
-        self.csv_view = LabeledWidget(
-            self.left_frame, "CSV Data", collapsable=True, on_toggle=self._on_csv_toggle
-        )
+        self.csv_view = LabeledWidget(self.left_frame, "CSV Data", foldable=True)
+        self.csv_view.bind("<<LabeledWidgetFold>>", self._on_csv_toggle)
+        self.csv_view.bind("<<LabeledWidgetUnfold>>", self._on_csv_toggle)
         self.csv_tree = CsvTree(self.csv_view)
         self.csv_view.set_widget(self.csv_tree)
         self.csv_view.grid(column=0, row=2, sticky=tk.NSEW)
@@ -405,7 +408,7 @@ class App(ttk.App):
         self.csv_tree.load_csv(path)
         if was_empty and self.csv_tree.has_loaded_files():
             self.csv_view.grid()
-            self._on_csv_toggle(False)
+            self._on_csv_toggle(tk.Event())
 
     def edit_action(self, action: EditAction) -> None:
         if self.editor is None or self.project_files is None:
